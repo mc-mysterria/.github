@@ -38,16 +38,19 @@ jobs:
         run: |
           if [ -f pom.xml ]; then
             mvn -B -q clean package -DskipTests
-            DIR=target
+            JARS=$(find . -path '*/target/*.jar' -not -path './.git/*')
           else
             chmod +x gradlew
             ./gradlew clean build --no-daemon
-            DIR=build/libs
+            JARS=$(find . -path '*/build/libs/*.jar' -not -path './.git/*')   # root or any module (map: plugin/)
           fi
-          # The shaded/fat jar is the largest one that is not sources/javadoc/api.
-          JAR=$(find "$DIR" -maxdepth 1 -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-api.jar' \
-                ! -name 'original-*.jar' -printf '%s\t%p\n' | sort -nr | head -n1 | cut -f2-)
-          [ -n "$JAR" ] || { echo "::error::no plugin jar in $DIR"; exit 1; }
+          # The plugin is the largest jar that has a plugin descriptor (not sources/javadoc/api jars).
+          JAR=""
+          for f in $(ls -S $JARS 2>/dev/null); do
+            case "$f" in *-sources.jar|*-javadoc.jar|*/original-*.jar) continue;; esac
+            if unzip -Z1 "$f" 2>/dev/null | grep -qxE 'paper-plugin.yml|plugin.yml|velocity-plugin.json'; then JAR="$f"; break; fi
+          done
+          [ -n "$JAR" ] || { echo "::error::no jar with a plugin descriptor among: $JARS"; exit 1; }
           DESC=$(unzip -Z1 "$JAR" | grep -xE 'paper-plugin.yml|plugin.yml|velocity-plugin.json' | head -n1)
           [ -n "$DESC" ] || { echo "::error::$JAR has no plugin descriptor"; exit 1; }
           if [ "$DESC" = velocity-plugin.json ]; then
