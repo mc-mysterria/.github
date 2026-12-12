@@ -38,19 +38,18 @@ jobs:
         run: |
           if [ -f pom.xml ]; then
             mvn -B -q clean package -DskipTests
-            JARS=$(find . -path '*/target/*.jar' -not -path './.git/*')
           else
             chmod +x gradlew
             ./gradlew clean build --no-daemon
-            JARS=$(find . -path '*/build/libs/*.jar' -not -path './.git/*')   # root or any module (map: plugin/)
           fi
-          # The plugin is the largest jar that has a plugin descriptor (not sources/javadoc/api jars).
+          # The plugin is the largest built jar (root or any module, e.g. map's plugin/) that has a
+          # plugin descriptor; sources/javadoc/api jars have none. Names may contain spaces.
           JAR=""
-          for f in $(ls -S $JARS 2>/dev/null); do
+          while IFS=$'\t' read -r _ f; do
             case "$f" in *-sources.jar|*-javadoc.jar|*/original-*.jar) continue;; esac
             if unzip -Z1 "$f" 2>/dev/null | grep -qxE 'paper-plugin.yml|plugin.yml|velocity-plugin.json'; then JAR="$f"; break; fi
-          done
-          [ -n "$JAR" ] || { echo "::error::no jar with a plugin descriptor among: $JARS"; exit 1; }
+          done < <(find . \( -path '*/build/libs/*.jar' -o -path '*/target/*.jar' \) -not -path './.git/*' -printf '%s\t%p\n' | sort -nr)
+          [ -n "$JAR" ] || { echo "::error::no built jar has a plugin descriptor"; exit 1; }
           DESC=$(unzip -Z1 "$JAR" | grep -xE 'paper-plugin.yml|plugin.yml|velocity-plugin.json' | head -n1)
           [ -n "$DESC" ] || { echo "::error::$JAR has no plugin descriptor"; exit 1; }
           if [ "$DESC" = velocity-plugin.json ]; then
