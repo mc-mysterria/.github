@@ -21,6 +21,10 @@ on:
         description: how many build releases to keep
         type: number
         default: 15
+      pre-build:
+        description: optional shell command run before the build (e.g. generate files the build needs)
+        type: string
+        default: ''
 
 jobs:
   release:
@@ -32,6 +36,12 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ inputs.java-version }}
+
+      - name: Pre-build
+        if: inputs.pre-build != ''
+        env:
+          PRE_BUILD: ${{ inputs.pre-build }}
+        run: bash -e -c "$PRE_BUILD"
 
       - name: Build
         id: build
