@@ -21,6 +21,9 @@ on:
         description: how many build releases to keep
         type: number
         default: 15
+    secrets:
+      JARS_DEPLOY_KEY:  # by name: "secrets: inherit" does not reach here from repos outside mc-mysterria
+        required: false
       pre-build:
         description: optional shell command run before the build (e.g. generate files the build needs)
         type: string
@@ -91,10 +94,15 @@ jobs:
 
       - name: Tell mysterria-jars
         env:
-          TOKEN: ${{ secrets.JARS_DISPATCH_TOKEN }}
+          KEY: ${{ secrets.JARS_DEPLOY_KEY }}
         run: |
-          # Optional: without the secret, mysterria-jars still picks the release up within 15 minutes.
-          [ -z "$TOKEN" ] && { echo "No JARS_DISPATCH_TOKEN - mysterria-jars will find the release on its next poll."; exit 0; }
-          curl -sS --fail-with-body -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/mc-mysterria/mysterria-jars/dispatches \
-            -d "{\"event_type\":\"plugin-released\",\"client_payload\":{\"repo\":\"$GITHUB_REPOSITORY\"}}"
+          # A tag pushed with mysterria-jars' deploy key starts its install job. Without the key
+          # (or if this fails) mysterria-jars finds the release on its own schedule, hours later.
+          [ -z "$KEY" ] && { echo "::warning::No JARS_DEPLOY_KEY in this repo - the install waits for the next schedule."; exit 0; }
+          D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
+          (umask 077; printf '%s\n' "$KEY" > "$D/key")
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$D/hosts"
+          export GIT_SSH_COMMAND="ssh -i $D/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$D/hosts"
+          git clone -q --depth 1 git@github.com:mc-mysterria/mysterria-jars.git "$D/jars" \
+            && git -C "$D/jars" push -q origin "HEAD:refs/tags/released/${GITHUB_REPOSITORY#*/}-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" \
+            || echo "::warning::Could not tell mysterria-jars - the install waits for the next schedule."
