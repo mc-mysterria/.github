@@ -21,13 +21,13 @@ on:
         description: how many build releases to keep
         type: number
         default: 15
-    secrets:
-      JARS_DEPLOY_KEY:  # by name: "secrets: inherit" does not reach here from repos outside mc-mysterria
-        required: false
       pre-build:
         description: optional shell command run before the build (e.g. generate files the build needs)
         type: string
         default: ''
+    secrets:
+      JARS_DEPLOY_KEY:  # by name: "secrets: inherit" does not reach here from repos outside mc-mysterria
+        required: false
 
 jobs:
   release:
