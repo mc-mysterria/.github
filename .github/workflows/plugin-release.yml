@@ -31,7 +31,9 @@ on:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    # Private repos use our own runner on OVH: no paid minutes. Public ones stay on GitHub's, which is free for them,
+    # so no outside code ever runs next to production.
+    runs-on: ${{ github.event.repository.private && 'self-hosted' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 
